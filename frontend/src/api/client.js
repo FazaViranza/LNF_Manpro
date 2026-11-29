@@ -12,10 +12,16 @@ async function request(path,{method="GET",body,form,token,params}={}) {
  let data=null;try{data=await res.json();}catch{}
  if(!res.ok)throw new ApiError(messageFor(res.status,data),res.status,data);return data;
 }
+const toMultipart = (fields,file) => {
+ const form = new FormData();
+ Object.entries(fields).forEach(([key,value])=>{if(value!==undefined&&value!==null)form.append(key,value);});
+ if(file)form.append("image",file);
+ return form;
+};
 export const api={
  listFounds:(params)=>request("/api/founds",{params}),
  getFound:(id)=>request(`/api/founds/${id}`),
- createFound:(fields,file)=>{const form=new FormData();Object.entries(fields).forEach(([k,v])=>{if(v!==undefined&&v!==null)form.append(k,v);});form.append("image",file);return request("/api/founds",{method:"POST",form});},
+ createFound:(fields,file)=>request("/api/founds",{method:"POST",form:toMultipart(fields,file)}),
  classify:(file)=>{const form=new FormData();form.append("image",file);return request("/api/founds/classify",{method:"POST",form});}
 };
 async function adminRequest(path,opts={}){try{return await request(`/api/admin${path}`,{...opts,token:getToken()});}catch(e){if(e.status===401||e.status===403){clearToken();window.location.assign("/admin/login?expired=1");}throw e;}}
@@ -23,8 +29,8 @@ export const adminApi={
  login:(nama_admin,password)=>request("/api/admin/auth/login",{method:"POST",body:{nama_admin,password}}),
  listFounds:()=>adminRequest("/founds"),
  getFound:(id)=>adminRequest(`/founds/${id}`),
- createFound:(body)=>adminRequest("/founds",{method:"POST",body}),
- updateFound:(id,body)=>adminRequest(`/founds/${id}`,{method:"PUT",body}),
+ createFound:(body,file)=>adminRequest("/founds",{method:"POST",form:toMultipart(body,file)}),
+ updateFound:(id,body,file)=>adminRequest(`/founds/${id}`,{method:"PUT",form:toMultipart(body,file)}),
  approveFound:(id)=>adminRequest(`/founds/${id}/approve`,{method:"PATCH"}),
  rejectFound:(id)=>adminRequest(`/founds/${id}/reject`,{method:"PATCH"}),
  deleteFound:(id)=>adminRequest(`/founds/${id}`,{method:"DELETE"})
