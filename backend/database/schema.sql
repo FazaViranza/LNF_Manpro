@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS founds (
   image_url VARCHAR(500),
   status VARCHAR(20) NOT NULL DEFAULT 'pending',
   waktu_ditemukan TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  gedung_ditemukan VARCHAR(100),
+  detail_lokasi VARCHAR(255),
   tempat_ditemukan VARCHAR(255) NOT NULL,
   lokasi_penitipan VARCHAR(255),
   kontak_penemu VARCHAR(100),
@@ -19,3 +21,5 @@ CREATE TABLE IF NOT EXISTS founds (
 );
 ALTER TABLE founds ADD COLUMN IF NOT EXISTS image_url VARCHAR(500);
 ALTER TABLE founds ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'pending';
+ALTER TABLE founds ADD COLUMN IF NOT EXISTS gedung_ditemukan VARCHAR(100);
+ALTER TABLE founds ADD COLUMN IF NOT EXISTS detail_lokasi VARCHAR(255);
