@@ -40,7 +40,7 @@ export default function AdminForm() {
   const shownImage=preview||(existingImage?imageUrl(existingImage):"");
   return <><SubHeader title={editing?"Edit Barang":"Tambah Barang"} to="/admin"/>{loading?<Loading rows={3}/>:<form className="stack" onSubmit={onSubmit} noValidate>
     <Field label={editing?"Ganti foto barang (opsional)":"Foto barang (wajib)"} id="image" hint={`JPG, PNG, atau WEBP · Maksimal ${MAX_IMAGE_MB} MB`}>
-      <label className="dropzone" htmlFor="image" style={{cursor:"pointer"}}>{shownImage?<img src={shownImage} alt="Pratinjau foto barang" style={{maxHeight:280,objectFit:"contain"}}/>:<span className="muted">Klik untuk memilih foto barang</span>}<input id="image" type="file" accept="image/jpeg,image/png,image/webp" onChange={onPickImage}/></label>
+      <label className="dropzone" htmlFor="image" style={{cursor:"pointer"}}>{shownImage?<img src={shownImage} alt="Pratinjau foto barang" style={{maxHeight:280,objectFit:"contain"}}/>:<span className="muted">Klik untuk memilih foto barang</span>}<input id="image" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={onPickImage}/></label>
     </Field>
     <Field label="Nama barang (wajib)" id="label"><input id="label" value={form.label} maxLength={100} onChange={set("label")}/></Field>
     <Field label="Kategori (wajib)" id="kategori"><select id="kategori" value={form.category} onChange={set("category")}><option value="">Pilih kategori</option>{options.map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
