@@ -2,193 +2,90 @@ const { Found } = require("../models");
 const { Op } = require("sequelize");
 const FormData = require("form-data");
 const axios = require("axios");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
 
-// 1. User membuat laporan barang yang ditemukan
+const saveUploadedImage = async (file) => {
+  const dir = path.join(__dirname, "../public/uploads");
+  await fs.promises.mkdir(dir, { recursive: true });
+  const ext = ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" })[file.mimetype];
+  if (!ext) throw new Error("Format gambar harus JPG, PNG, atau WEBP.");
+  const filename = crypto.randomUUID() + ext;
+  await fs.promises.writeFile(path.join(dir, filename), file.buffer);
+  return "/uploads/" + filename;
+};
+
+// Finder membuat laporan. Foto wajib dan laporan menunggu verifikasi admin.
 const createFound = async (req, res) => {
+  let imageUrl;
   try {
-    const {
-      label,
-      category,
-      deskripsi,
-      waktu_ditemukan,
-      tempat_ditemukan,
-      lokasi_penitipan,
-      kontak_penemu,
-    } = req.body;
-
-    // Simpan data menggunakan Sequelize Model
+    if (!req.file) return res.status(400).json({ success: false, message: "Foto barang wajib diunggah." });
+    const { label, category, deskripsi, waktu_ditemukan, tempat_ditemukan, kontak_penemu } = req.body;
+    if (!label?.trim() || !category?.trim() || !tempat_ditemukan?.trim() || !kontak_penemu?.trim()) {
+      return res.status(400).json({ success: false, message: "Nama, kategori, tempat ditemukan, dan kontak wajib diisi." });
+    }
+    imageUrl = await saveUploadedImage(req.file);
     const newFound = await Found.create({
-      label,
-      category,
-      deskripsi: deskripsi || null,
+      label: label.trim(), category: category.trim(), deskripsi: deskripsi || null,
+      image_url: imageUrl, status: "pending",
       waktu_ditemukan: waktu_ditemukan || new Date(),
-      tempat_ditemukan,
-      lokasi_penitipan: lokasi_penitipan || null,
-      kontak_penemu: kontak_penemu || null,
+      tempat_ditemukan: tempat_ditemukan.trim(), lokasi_penitipan: null,
+      kontak_penemu: kontak_penemu.trim(),
     });
-
-    return res.status(201).json({
-      success: true,
-      message: "Laporan barang temuan berhasil disimpan.",
-      data: newFound,
-    });
+    return res.status(201).json({ success: true, message: "Laporan terkirim dan menunggu verifikasi admin.", data: newFound });
   } catch (error) {
+    if (imageUrl) fs.promises.unlink(path.join(__dirname, "../public", imageUrl.replace(/^\//, ""))).catch(() => {});
     console.error("Error createFound:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Gagal menyimpan laporan barang temuan.",
-      error: error.message,
-    });
+    return res.status(500).json({ success: false, message: "Gagal menyimpan laporan barang temuan.", error: error.message });
   }
 };
 
-// 2. User melihat daftar semua barang yang ditemukan (bisa filter category & search)
 const getAllFounds = async (req, res) => {
   try {
     const { category, search } = req.query;
-    const whereClause = {};
-
-    // Filter kategori jika ada
-    if (category) {
-      whereClause.category = category;
-    }
-
-    // Filter pencarian teks jika ada
-    if (search) {
-      whereClause[Op.or] = [
-        { label: { [Op.iLike]: `%${search}%` } },
-        { category: { [Op.iLike]: `%${search}%` } },
-        { deskripsi: { [Op.iLike]: `%${search}%` } },
-        { tempat_ditemukan: { [Op.iLike]: `%${search}%` } },
-        { lokasi_penitipan: { [Op.iLike]: `%${search}%` } },
-      ];
-    }
-
-    // Ambil data menggunakan Sequelize Model
-    const founds = await Found.findAll({
-      where: whereClause,
-      order: [["waktu_ditemukan", "DESC"]],
-    });
-
-    return res.json({
-      success: true,
-      count: founds.length,
-      data: founds,
-    });
+    const where = { status: "approved" };
+    if (category) where.category = category;
+    if (search) where[Op.or] = [
+      { label: { [Op.iLike]: `%${search}%` } },
+      { category: { [Op.iLike]: `%${search}%` } },
+      { deskripsi: { [Op.iLike]: `%${search}%` } },
+      { tempat_ditemukan: { [Op.iLike]: `%${search}%` } },
+      { lokasi_penitipan: { [Op.iLike]: `%${search}%` } },
+    ];
+    const founds = await Found.findAll({ where, attributes: { exclude: ["kontak_penemu"] }, order: [["waktu_ditemukan", "DESC"]] });
+    res.json({ success: true, count: founds.length, data: founds });
   } catch (error) {
     console.error("Error getAllFounds:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Gagal mengambil data barang temuan.",
-      error: error.message,
-    });
+    res.status(500).json({ success: false, message: "Gagal mengambil data barang temuan." });
   }
 };
 
-// 3. User melihat detail satu barang temuan berdasarkan ID
 const getFoundById = async (req, res) => {
   try {
-    const { id } = req.params;
-    const found = await Found.findByPk(id);
-
-    if (!found) {
-      return res.status(404).json({
-        success: false,
-        message: `Barang temuan dengan ID ${id} tidak ditemukan.`,
-      });
-    }
-
-    return res.json({
-      success: true,
-      data: found,
-    });
+    const found = await Found.findOne({ where: { id: req.params.id, status: "approved" }, attributes: { exclude: ["kontak_penemu"] } });
+    if (!found) return res.status(404).json({ success: false, message: "Barang tidak ditemukan." });
+    res.json({ success: true, data: found });
   } catch (error) {
-    console.error("Error getFoundById:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Gagal mengambil detail barang temuan.",
-      error: error.message,
-    });
+    res.status(500).json({ success: false, message: "Gagal mengambil detail barang temuan." });
   }
 };
 
-// 4. Klasifikasi gambar menggunakan AI Service
 const classifyImage = async (req, res) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        error: "Harap unggah berkas gambar.",
-      });
-    }
-
+    if (!req.file) return res.status(400).json({ success: false, error: "Harap unggah berkas gambar." });
     const formData = new FormData();
-    formData.append("file", req.file.buffer, {
-      filename: req.file.originalname || "image.jpg",
-      contentType: req.file.mimetype || "image/jpeg",
-    });
-
+    formData.append("file", req.file.buffer, { filename: req.file.originalname || "image.jpg", contentType: req.file.mimetype || "image/jpeg" });
     const aiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000/predict";
-    const aiResponse = await axios.post(aiUrl, formData, {
-      headers: formData.getHeaders(),
-      timeout: 30000,
-    });
-
+    const aiResponse = await axios.post(aiUrl, formData, { headers: formData.getHeaders(), timeout: 30000 });
     const aiData = aiResponse.data;
-
-    // Periksa apakah hasil AI menolak gambar/objek (is_rejected: true)
-    const hasRejectedPred =
-      Array.isArray(aiData.predictions) &&
-      aiData.predictions.some((p) => p.is_rejected === true);
-    const isModerationUnsafe =
-      aiData.moderation && aiData.moderation.is_safe === false;
-
-    if (aiData.is_rejected === true || hasRejectedPred || isModerationUnsafe) {
-      const rejectedPred = Array.isArray(aiData.predictions)
-        ? aiData.predictions.find((p) => p.is_rejected === true)
-        : null;
-
-      const rejectionReason =
-        aiData.rejection_reason ||
-        (rejectedPred && rejectedPred.rejection_reason) ||
-        (aiData.moderation && aiData.moderation.reason) ||
-        "Gambar atau objek tidak memenuhi ketentuan dan ditolak oleh sistem AI.";
-
-      // Response baru yang hanya menampilkan is_rejected dan rejection_reason, sisanya null
-      return res.json({
-        success: false,
-        is_rejected: true,
-        rejection_reason: rejectionReason,
-        label: null,
-        category: null,
-        deskripsi: null,
-        predictions: null,
-        data: null,
-      });
-    }
-
-    return res.json(aiData);
+    const rejected = aiData.is_rejected === true || (Array.isArray(aiData.predictions) && aiData.predictions.some(p => p.is_rejected)) || aiData.moderation?.is_safe === false;
+    if (rejected) return res.json({ success: false, is_rejected: true, rejection_reason: aiData.rejection_reason || aiData.moderation?.reason || "Gambar ditolak oleh sistem AI.", predictions: null });
+    res.json(aiData);
   } catch (error) {
-    if (error.response) {
-      console.error("AI Service Error:", error.response.data);
-      return res.status(error.response.status).json({
-        success: false,
-        error: "Gagal diproses oleh AI Service",
-        detail: error.response.data?.detail || null,
-      });
-    }
-    console.error("Koneksi AI Service Gagal:", error.message);
-    return res.status(500).json({
-      success: false,
-      error: "Gagal terhubung ke layanan AI Service",
-      detail: error.message,
-    });
+    if (error.response) return res.status(error.response.status).json({ success: false, error: "Gagal diproses oleh AI Service", detail: error.response.data?.detail || null });
+    res.status(500).json({ success: false, error: "Gagal terhubung ke layanan AI Service", detail: error.message });
   }
 };
 
-module.exports = {
-  createFound,
-  getAllFounds,
-  getFoundById,
-  classifyImage,
-};
+module.exports = { createFound, getAllFounds, getFoundById, classifyImage };
