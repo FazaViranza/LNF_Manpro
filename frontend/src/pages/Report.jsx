@@ -8,7 +8,7 @@ import { fromInputValue,toInputValue } from "../utils/format";
 const EMPTY={label:"",category:"",deskripsi:""};
 const BUILDINGS=["Gedung A","Gedung B","Gedung C"];
 const minFoundTime=()=>toInputValue(new Date(Math.ceil(Date.now()/60000)*60000));
-const isValidPhone=(value)=>/^(?:08\\d{8,11}|628\\d{8,11}|\\+628\\d{8,11})$/.test((value||"").replace(/[\\s-]/g,""));
+const isValidPhone=(value)=>/^(?:08\d{8,11}|628\d{8,11}|\+628\d{8,11})$/.test((value||"").replace(/[\s-]/g,""));
 export default function Report(){
  const [step,setStep]=useState("foto");const [file,setFile]=useState(null);const [preview,setPreview]=useState("");const [status,setStatus]=useState("idle");const [manual,setManual]=useState(false);const [error,setError]=useState("");const [rejected,setRejected]=useState("");const [preds,setPreds]=useState([]);const [form,setForm]=useState(EMPTY);
  const [info,setInfo]=useState({gedung_ditemukan:"",detail_lokasi:"",waktu:toInputValue(),kontak_penemu:""});const [submitting,setSubmitting]=useState(false);const [submitError,setSubmitError]=useState("");
