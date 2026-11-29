@@ -16,22 +16,24 @@ const saveUploadedImage = async (file) => {
   return "/uploads/" + filename;
 };
 
-// Finder membuat laporan. Foto wajib dan laporan menunggu verifikasi admin.
 const createFound = async (req, res) => {
   let imageUrl;
   try {
     if (!req.file) return res.status(400).json({ success: false, message: "Foto barang wajib diunggah." });
-    const { label, category, deskripsi, waktu_ditemukan, tempat_ditemukan, kontak_penemu } = req.body;
-    if (!label?.trim() || !category?.trim() || !tempat_ditemukan?.trim() || !kontak_penemu?.trim()) {
-      return res.status(400).json({ success: false, message: "Nama, kategori, tempat ditemukan, dan kontak wajib diisi." });
+    const { label, category, deskripsi, waktu_ditemukan, gedung_ditemukan, detail_lokasi, tempat_ditemukan, kontak_penemu } = req.body;
+    if (!label?.trim() || !category?.trim() || !gedung_ditemukan?.trim() || !detail_lokasi?.trim() || !kontak_penemu?.trim()) {
+      return res.status(400).json({ success: false, message: "Nama, kategori, gedung, detail lokasi, dan kontak wajib diisi." });
     }
+    const building = gedung_ditemukan.trim();
+    const detail = detail_lokasi.trim();
+    const foundPlace = `${building} — ${detail}`;
     imageUrl = await saveUploadedImage(req.file);
     const newFound = await Found.create({
       label: label.trim(), category: category.trim(), deskripsi: deskripsi || null,
       image_url: imageUrl, status: "pending",
       waktu_ditemukan: waktu_ditemukan || new Date(),
-      tempat_ditemukan: tempat_ditemukan.trim(), lokasi_penitipan: null,
-      kontak_penemu: kontak_penemu.trim(),
+      gedung_ditemukan: building, detail_lokasi: detail, tempat_ditemukan: foundPlace,
+      lokasi_penitipan: null, kontak_penemu: kontak_penemu.trim(),
     });
     return res.status(201).json({ success: true, message: "Laporan terkirim dan menunggu verifikasi admin.", data: newFound });
   } catch (error) {
@@ -51,7 +53,8 @@ const getAllFounds = async (req, res) => {
       { category: { [Op.iLike]: `%${search}%` } },
       { deskripsi: { [Op.iLike]: `%${search}%` } },
       { tempat_ditemukan: { [Op.iLike]: `%${search}%` } },
-      { lokasi_penitipan: { [Op.iLike]: `%${search}%` } },
+      { gedung_ditemukan: { [Op.iLike]: `%${search}%` } },
+      { detail_lokasi: { [Op.iLike]: `%${search}%` } },
     ];
     const founds = await Found.findAll({ where, attributes: { exclude: ["kontak_penemu"] }, order: [["waktu_ditemukan", "DESC"]] });
     res.json({ success: true, count: founds.length, data: founds });
