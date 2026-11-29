@@ -25,7 +25,7 @@ export const adminApi={
  getFound:(id)=>adminRequest(`/founds/${id}`),
  createFound:(body)=>adminRequest("/founds",{method:"POST",body}),
  updateFound:(id,body)=>adminRequest(`/founds/${id}`,{method:"PUT",body}),
- approveFound:(id,lokasi_penitipan)=>adminRequest(`/founds/${id}/approve`,{method:"PATCH",body:{lokasi_penitipan}}),
+ approveFound:(id)=>adminRequest(`/founds/${id}/approve`,{method:"PATCH"}),
  rejectFound:(id)=>adminRequest(`/founds/${id}/reject`,{method:"PATCH"}),
  deleteFound:(id)=>adminRequest(`/founds/${id}`,{method:"DELETE"})
 };
