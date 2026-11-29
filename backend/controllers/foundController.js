@@ -20,7 +20,7 @@ const createFound = async (req, res) => {
   let imageUrl;
   try {
     if (!req.file) return res.status(400).json({ success: false, message: "Foto barang wajib diunggah." });
-    const { label, category, deskripsi, waktu_ditemukan, gedung_ditemukan, detail_lokasi, tempat_ditemukan, kontak_penemu } = req.body;
+    const { label, category, deskripsi, gedung_ditemukan, detail_lokasi, tempat_ditemukan, kontak_penemu } = req.body;
     if (!label?.trim() || !category?.trim() || !gedung_ditemukan?.trim() || !detail_lokasi?.trim() || !kontak_penemu?.trim()) {
       return res.status(400).json({ success: false, message: "Nama, kategori, gedung, detail lokasi, dan kontak wajib diisi." });
     }
@@ -28,10 +28,7 @@ const createFound = async (req, res) => {
     if (!/^(?:08\d{8,11}|628\d{8,11}|\+628\d{8,11})$/.test(normalizedContact)) {
       return res.status(400).json({ success: false, message: "Nomor kontak tidak valid. Gunakan format 08..., 628..., atau +628... ." });
     }
-    const foundDate = waktu_ditemukan ? new Date(waktu_ditemukan) : null;
-    if (!foundDate || Number.isNaN(foundDate.getTime()) || foundDate.getTime() < Math.floor(Date.now() / 60000) * 60000) {
-      return res.status(400).json({ success: false, message: "Waktu ditemukan tidak boleh lebih awal dari waktu sekarang." });
-    }
+    const foundDate = new Date();
     const building = gedung_ditemukan.trim();
     const detail = detail_lokasi.trim();
     const foundPlace = `${building} — ${detail}`;
