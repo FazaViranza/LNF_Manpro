@@ -69,6 +69,18 @@ const runMigration = async () => {
     // Sinkronisasi model ke database PostgreSQL (alter: true menyesuaikan tabel jika sudah ada)
     await sequelize.sync({ alter: true });
 
+    // Buat akun admin pertama dari environment; tidak ada endpoint registrasi publik.
+    if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
+      const { Admin } = require("../models");
+      const existingAdmin = await Admin.findOne({ where: { nama_admin: process.env.ADMIN_USERNAME } });
+      if (!existingAdmin) {
+        const bcrypt = require("bcrypt");
+        const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
+        await Admin.create({ nama_admin: process.env.ADMIN_USERNAME, password: passwordHash });
+        console.log("[Migration] Akun admin awal berhasil dibuat dari environment.");
+      }
+    }
+
     console.log("-----------------------------------------");
     console.log("✅ Sinkronisasi Model Selesai:");
     console.log("   - Model: Admin  -> Tabel 'admins'");
