@@ -1,6 +1,24 @@
 const { Admin, Found } = require("../models");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const saveAdminImage = async (file) => {
+  if (!file) return null;
+  const dir = path.join(__dirname, "../public/uploads");
+  await fs.promises.mkdir(dir, { recursive: true });
+  const ext = ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" })[file.mimetype];
+  if (!ext) throw new Error("Format gambar harus JPG, PNG, atau WEBP.");
+  const filename = crypto.randomUUID() + ext;
+  await fs.promises.writeFile(path.join(dir, filename), file.buffer);
+  return "/uploads/" + filename;
+};
+const removeAdminImage = (imageUrl) => {
+  if (!imageUrl || !imageUrl.startsWith("/uploads/")) return;
+  fs.promises.unlink(path.join(__dirname, "../public", imageUrl.replace(/^\//, ""))).catch(() => {});
+};
 
 const loginAdmin = async (req, res) => {
   try {
@@ -24,21 +42,45 @@ const adminGetFoundById = async (req, res) => {
   catch { res.status(500).json({ success: false, message: "Gagal mengambil detail laporan." }); }
 };
 const adminCreateFound = async (req, res) => {
+  let imageUrl;
   try {
-    const { label, category, deskripsi, waktu_ditemukan, gedung_ditemukan, detail_lokasi, tempat_ditemukan, lokasi_penitipan, kontak_penemu, image_url } = req.body;
-    if (!label || !category || !tempat_ditemukan) return res.status(400).json({ success: false, message: "Nama, kategori, dan tempat ditemukan wajib diisi." });
-    const data = await Found.create({ label, category, deskripsi: deskripsi || null, waktu_ditemukan: waktu_ditemukan || new Date(), gedung_ditemukan: gedung_ditemukan || null, detail_lokasi: detail_lokasi || null, tempat_ditemukan, lokasi_penitipan: lokasi_penitipan || null, kontak_penemu: kontak_penemu || null, image_url: image_url || null, status: lokasi_penitipan ? "approved" : "pending" });
+    const { label, category, deskripsi, waktu_ditemukan, gedung_ditemukan, detail_lokasi, tempat_ditemukan, lokasi_penitipan, kontak_penemu } = req.body;
+    if (!label?.trim() || !category?.trim() || !gedung_ditemukan?.trim() || !detail_lokasi?.trim()) return res.status(400).json({ success: false, message: "Nama, kategori, gedung, dan detail lokasi wajib diisi." });
+    imageUrl = await saveAdminImage(req.file);
+    const foundPlace = tempat_ditemukan || `${gedung_ditemukan.trim()} — ${detail_lokasi.trim()}`;
+    const data = await Found.create({
+      label: label.trim(), category: category.trim(), deskripsi: deskripsi || null,
+      waktu_ditemukan: waktu_ditemukan || new Date(), gedung_ditemukan: gedung_ditemukan.trim(),
+      detail_lokasi: detail_lokasi.trim(), tempat_ditemukan: foundPlace,
+      lokasi_penitipan: lokasi_penitipan || null, kontak_penemu: kontak_penemu || null,
+      image_url: imageUrl, status: "approved",
+    });
     res.status(201).json({ success: true, data });
-  } catch { res.status(500).json({ success: false, message: "Gagal menambahkan barang." }); }
+  } catch (error) {
+    if (imageUrl) removeAdminImage(imageUrl);
+    console.error("Error adminCreateFound:", error.message);
+    res.status(500).json({ success: false, message: "Gagal menambahkan barang." });
+  }
 };
 const adminUpdateFound = async (req, res) => {
+  let newImageUrl;
   try {
     const found = await Found.findByPk(req.params.id);
     if (!found) return res.status(404).json({ success: false, message: "Barang tidak ditemukan." });
-    const fields = ["label", "category", "deskripsi", "waktu_ditemukan", "gedung_ditemukan", "detail_lokasi", "tempat_ditemukan", "lokasi_penitipan", "kontak_penemu", "image_url"];
+    const fields = ["label", "category", "deskripsi", "waktu_ditemukan", "gedung_ditemukan", "detail_lokasi", "tempat_ditemukan", "lokasi_penitipan", "kontak_penemu"];
     const patch = {}; fields.forEach(key => { if (req.body[key] !== undefined) patch[key] = req.body[key]; });
-    await found.update(patch); res.json({ success: true, data: found });
-  } catch { res.status(500).json({ success: false, message: "Gagal memperbarui barang." }); }
+    if (req.file) {
+      newImageUrl = await saveAdminImage(req.file);
+      patch.image_url = newImageUrl;
+    }
+    await found.update(patch);
+    if (newImageUrl) removeAdminImage(found.previous("image_url"));
+    res.json({ success: true, data: found });
+  } catch (error) {
+    if (newImageUrl) removeAdminImage(newImageUrl);
+    console.error("Error adminUpdateFound:", error.message);
+    res.status(500).json({ success: false, message: "Gagal memperbarui barang." });
+  }
 };
 const approveFound = async (req, res) => {
   try {
@@ -61,7 +103,9 @@ const adminDeleteFound = async (req, res) => {
   try {
     const found = await Found.findByPk(req.params.id);
     if (!found) return res.status(404).json({ success: false, message: "Barang tidak ditemukan." });
-    await found.destroy(); res.json({ success: true, message: "Barang berhasil dihapus.", deleted_id: Number(req.params.id) });
+    const image = found.image_url;
+    await found.destroy(); removeAdminImage(image);
+    res.json({ success: true, message: "Barang berhasil dihapus.", deleted_id: Number(req.params.id) });
   } catch { res.status(500).json({ success: false, message: "Gagal menghapus barang." }); }
 };
 module.exports = { loginAdmin, adminGetAllFounds, adminGetFoundById, adminCreateFound, adminUpdateFound, approveFound, rejectFound, adminDeleteFound };
