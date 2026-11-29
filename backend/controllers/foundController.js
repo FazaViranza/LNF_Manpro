@@ -24,6 +24,14 @@ const createFound = async (req, res) => {
     if (!label?.trim() || !category?.trim() || !gedung_ditemukan?.trim() || !detail_lokasi?.trim() || !kontak_penemu?.trim()) {
       return res.status(400).json({ success: false, message: "Nama, kategori, gedung, detail lokasi, dan kontak wajib diisi." });
     }
+    const normalizedContact = kontak_penemu.trim().replace(/[\\s-]/g, "");
+    if (!/^(?:08\\d{8,11}|628\\d{8,11}|\\+628\\d{8,11})$/.test(normalizedContact)) {
+      return res.status(400).json({ success: false, message: "Nomor kontak tidak valid. Gunakan format 08..., 628..., atau +628... ." });
+    }
+    const foundDate = waktu_ditemukan ? new Date(waktu_ditemukan) : null;
+    if (!foundDate || Number.isNaN(foundDate.getTime()) || foundDate.getTime() < Math.floor(Date.now() / 60000) * 60000) {
+      return res.status(400).json({ success: false, message: "Waktu ditemukan tidak boleh lebih awal dari waktu sekarang." });
+    }
     const building = gedung_ditemukan.trim();
     const detail = detail_lokasi.trim();
     const foundPlace = `${building} — ${detail}`;
@@ -31,7 +39,7 @@ const createFound = async (req, res) => {
     const newFound = await Found.create({
       label: label.trim(), category: category.trim(), deskripsi: deskripsi || null,
       image_url: imageUrl, status: "pending",
-      waktu_ditemukan: waktu_ditemukan || new Date(),
+      waktu_ditemukan: foundDate,
       gedung_ditemukan: building, detail_lokasi: detail, tempat_ditemukan: foundPlace,
       lokasi_penitipan: null, kontak_penemu: kontak_penemu.trim(),
     });
